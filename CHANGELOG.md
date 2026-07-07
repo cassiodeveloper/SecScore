@@ -6,6 +6,30 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
+## Unreleased
+
+### Added
+
+* SARIF normalizer now infers a finding **domain** (`sast`, `sca`, `container`,
+  `iac`, `secret`) from the scanner name and rule tags, so the domain-based
+  `hard_fails` in the default policy (SCA / container / IaC / secret) actually
+  apply to SARIF input instead of every finding being treated as `sast`.
+* SARIF normalizer now emits `metadata.rule_id` and `metadata.tags`, aligning
+  `deny_rule_ids` suppression and tag-based rules (e.g. `SECRET_LEAK`) with SARIF.
+* SARIF normalizer now emits a deterministic `fingerprint` (preferring the SARIF
+  `fingerprints` / `partialFingerprints`, otherwise a stable derived hash),
+  enabling `deny_fingerprints` suppression and reliable hard-fail dedup.
+* SARIF severity mapping now honors `properties.security-severity` (CVSS score)
+  when an explicit severity is absent, and `confidence` / `fix_available` are
+  populated when the scanner provides them, feeding the scoring multipliers.
+
+### Fixed
+
+* Domain-, tag-, and fingerprint-based policy rules were silently no-ops on SARIF
+  input because the normalizer never populated those fields.
+
+---
+
 ## v0.5.0 — 2026-07
 
 ### Added

@@ -1,0 +1,49 @@
+{
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Trivy",
+          "rules": [
+            {
+              "id": "CVE-2024-9999",
+              "properties": {
+                "tags": ["vulnerable-dependency", "cwe-400"]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CVE-2024-9999",
+          "level": "error",
+          "message": {
+            "text": "requests 2.19.0 is vulnerable to CVE-2024-9999"
+          },
+          "properties": {
+            "security-severity": "8.5",
+            "confidence": "high",
+            "fixedVersion": "2.31.0"
+          },
+          "partialFingerprints": {
+            "primaryLocationLineHash": "abc123def456"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "requirements.txt"
+                },
+                "region": {
+                  "startLine": 4
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
