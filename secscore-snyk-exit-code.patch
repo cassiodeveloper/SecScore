@@ -1,0 +1,25 @@
+diff --git a/examples/workflows/example-snyk.yml b/examples/workflows/example-snyk.yml
+--- a/examples/workflows/example-snyk.yml
++++ b/examples/workflows/example-snyk.yml
+@@ -20,7 +20,20 @@
+ 
+       - name: Run Snyk Code
+         run: |
+-          snyk code test --sarif-file-output=snyk.sarif
++          rm -f -- snyk.sarif
++          snyk_status=0
++          snyk code test --sarif-file-output=snyk.sarif || snyk_status=$?
++
++          # 1 means the scan completed with findings; SecScore decides the gate.
++          case "$snyk_status" in
++            0|1) ;;
++            *) exit "$snyk_status" ;;
++          esac
++
++          if [[ ! -s snyk.sarif ]]; then
++            echo "::error::Snyk Code did not produce a non-empty SARIF report."
++            exit 1
++          fi
+ 
+       - name: Run SecScore
+         uses: cassiodeveloper/secscore@v1
