@@ -27,6 +27,10 @@ The format is based on semantic versioning and follows a simple chronological re
 
 * Domain-, tag-, and fingerprint-based policy rules were silently no-ops on SARIF
   input because the normalizer never populated those fields.
+* Scope SARIF partial fingerprints to the scanner, rule, and location. If you
+  saved a suppression from an unreleased build using a raw partial fingerprint,
+  regenerate the report and review the finding before replacing the old policy
+  entry. Full SARIF fingerprints and the existing derived fallback are unchanged.
 
 ---
 
