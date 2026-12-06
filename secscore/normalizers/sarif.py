@@ -267,12 +267,41 @@ def _compute_fingerprint(
     asset_path: Optional[str],
     asset_line: Optional[int],
 ) -> str:
-    """Usa fingerprints do próprio SARIF quando presentes; senão deriva um."""
-    for key in ("fingerprints", "partialFingerprints"):
-        candidate = result.get(key)
-        if isinstance(candidate, dict) and candidate:
-            chosen = sorted(candidate.keys())[0]
-            return f"{chosen}:{candidate[chosen]}"
+    """Preserva fingerprints completos e inclui contexto nos hashes parciais."""
+    full = result.get("fingerprints")
+    if isinstance(full, dict) and full:
+        chosen = sorted(full)[0]
+        return f"{chosen}:{full[chosen]}"
+
+    partial = result.get("partialFingerprints")
+    if isinstance(partial, dict):
+        components = {
+            key: value for key, value in partial.items()
+            if isinstance(value, str) and value.strip()
+        }
+        if components:
+            locations = result.get("locations") or []
+            primary = locations[0] if locations else {}
+            physical = primary.get("physicalLocation") or {}
+            artifact = physical.get("artifactLocation") or {}
+            region = physical.get("region") or {}
+            identity = (
+                tool_name,
+                rule_id if rule_id is not None else result.get("ruleIndex"),
+                asset_path,
+                artifact.get("uriBaseId"),
+                artifact.get("index") if asset_path is None else None,
+                asset_line,
+                region.get("startColumn"),
+                region.get("endLine"),
+                region.get("endColumn"),
+                region.get("charOffset"),
+                region.get("byteOffset"),
+                primary.get("logicalLocations") if asset_path is None else None,
+                components,
+            )
+            basis = json.dumps(identity, sort_keys=True, separators=(",", ":"))
+            return "sarif-partial-v1:" + hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
     basis = "|".join(
         str(part) for part in (tool_name, rule_id, asset_path, asset_line)

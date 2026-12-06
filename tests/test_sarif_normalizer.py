@@ -7,6 +7,7 @@ import yaml
 
 from secscore.core.engine import EngineInput, run_engine
 from secscore.normalizers.sarif import (
+    _compute_fingerprint,
     _cvss_to_severity,
     _infer_domain,
     map_severity,
@@ -90,10 +91,63 @@ class SarifEnrichmentTests(unittest.TestCase):
         self.assertEqual(finding["severity"], "high")  # from security-severity 8.5
         self.assertEqual(finding["confidence"], "high")
         self.assertTrue(finding["fix_available"])
-        # SARIF partialFingerprints must be preferred over a derived hash.
+        self.assertRegex(finding["fingerprint"], r"^sarif-partial-v1:[0-9a-f]{64}$")
         self.assertEqual(
-            finding["fingerprint"], "primaryLocationLineHash:abc123def456"
+            finding["fingerprint"],
+            _only(normalize_sarif(str(FIXTURES / "sca.sarif")))["fingerprint"],
         )
+
+    def test_partial_fingerprint_is_bound_to_finding_identity(self):
+        result = {"partialFingerprints": {"sample": "component"}}
+        identity = ("Scanner", "rule", "a.txt", 3)
+        fingerprint = _compute_fingerprint(result, *identity)
+        for index, replacement in enumerate(("Other Scanner", "other-rule", "b.txt", 4)):
+            with self.subTest(field=index):
+                other = list(identity)
+                other[index] = replacement
+                self.assertNotEqual(fingerprint, _compute_fingerprint(result, *other))
+
+    def test_partial_fingerprint_distinguishes_columns(self):
+        def at_column(column):
+            return {
+                "partialFingerprints": {"sample": "component"},
+                "locations": [{"physicalLocation": {"region": {"startColumn": column}}}],
+            }
+
+        identity = ("Scanner", "rule", "a.txt", 3)
+        self.assertNotEqual(
+            _compute_fingerprint(at_column(1), *identity),
+            _compute_fingerprint(at_column(2), *identity),
+        )
+
+    def test_full_fingerprint_keeps_existing_format_and_precedence(self):
+        result = {
+            "fingerprints": {"stable": "example"},
+            "partialFingerprints": {"sample": "component"},
+        }
+        self.assertEqual(
+            _compute_fingerprint(result, "Scanner", "rule", "a.txt", 3),
+            "stable:example",
+        )
+
+    def test_empty_partial_components_use_the_existing_derived_fingerprint(self):
+        identity = ("Scanner", "rule", "a.txt", 3)
+        self.assertEqual(
+            _compute_fingerprint({"partialFingerprints": {"sample": ""}}, *identity),
+            _compute_fingerprint({}, *identity),
+        )
+
+    def test_policy_uses_the_current_partial_fingerprint(self):
+        policy = yaml.safe_load(POLICY_DEFAULT.read_text(encoding="utf-8"))
+        findings = normalize_sarif(str(FIXTURES / "sca.sarif"))
+        finding = _only(findings)
+        policy["suppressions"] = {"deny_fingerprints": [finding["fingerprint"]]}
+        result = run_engine(EngineInput(findings=findings, policy=policy))
+        self.assertEqual(result.findings_new, [])
+
+        policy["suppressions"] = {"deny_fingerprints": ["primaryLocationLineHash:abc123def456"]}
+        result = run_engine(EngineInput(findings=findings, policy=policy))
+        self.assertEqual(result.findings_new, [finding])
 
     def test_generic_scanner_still_defaults_to_sast(self):
         finding = _only(normalize_sarif(str(FIXTURES / "fail.sarif")))
