@@ -6,7 +6,16 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
-## Unreleased
+## v0.6.0 — 2026-12
+
+### Changed
+
+* Package version bumped to `0.6.0`.
+* **Gate behavior:** SARIF findings are now evaluated by the rules of their own domain.
+  The bundled policies now hard-fail high-severity IaC findings as well as critical ones.
+  Custom policies that only list `critical` in their IaC rule should add `high` to keep
+  blocking them, since they were previously gated as SAST.
+* The Snyk example workflow now runs SecScore when Snyk exits with `1` (findings present).
 
 ### Added
 
