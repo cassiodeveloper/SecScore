@@ -5,6 +5,7 @@ from secscore.normalizers.checkmarx import normalize
 MAX_WAIT = 120
 POLL_INTERVAL = 5
 WAIT_STATUSES = {"Queued", "Running"}
+_PAGE_SIZE = 100
 SOURCE_ORIGINS = "Azure DevOps, Bitbucket, AzurePipelines, Push Webhook, PR Webhook, Gitlab, Github Action, GitHub"
 
 def fetch_findings(args):
@@ -115,23 +116,42 @@ def get_latest_scan(base_url, token, project, branch):
     raise Exception("No completed SAST scan available")
 
 def get_results(base_url, token, scan_id):
+    """Fetch every SAST result of a scan, following offset pagination.
+
+    A single request with limit=1000 silently dropped every finding past the
+    first page, which could turn a FAIL into a PASS.
+    """
 
     url = f"{base_url}/api/sast-results"
-
-    params = {
-        "scan-id": scan_id,
-        "include-nodes": "true",
-        "apply-predicates": "true",
-        "offset": 0,
-        "limit": 1000
-    }
 
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/json; version=1.0"
     }
 
-    r = requests.get(url, headers=headers, params=params)
-    r.raise_for_status()
+    all_results = []
+    offset = 0
 
-    return r.json()
+    while True:
+        params = {
+            "scan-id": scan_id,
+            "include-nodes": "true",
+            "apply-predicates": "true",
+            "offset": offset,
+            "limit": _PAGE_SIZE,
+        }
+
+        r = requests.get(url, headers=headers, params=params)
+        r.raise_for_status()
+
+        data = r.json()
+        page_results = data.get("results") or []
+        all_results.extend(page_results)
+
+        total = data.get("totalCount")
+        if not page_results or (total is not None and len(all_results) >= int(total)):
+            break
+
+        offset += len(page_results)
+
+    return {"results": all_results}

@@ -6,6 +6,28 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
+## Unreleased
+
+### Fixed
+
+* **Checkmarx provider:** `--provider checkmarx` crashed with `ImportError` on every
+  run since v0.3.0. The v0.3.0 pagination fix overwrote `secscore/normalizers/checkmarx.py`
+  with a copy of the provider, removing `normalize()` and making the module import itself.
+  The normalizer is restored and the pagination fix now lives in
+  `secscore/adapters/checkmarx_provider.py`, so results past the first 1000 are no longer dropped.
+* Checkmarx findings are now marked `is_new`, like SARIF findings. Without it the engine
+  skipped every Checkmarx finding and the gate would have returned PASS / 100.
+* Checkmarx findings now carry `fingerprint` (the `resultHash`) and `metadata.rule_id`
+  (the `queryID`), so `deny_fingerprints` and `deny_rule_ids` apply to them.
+
+### Before you upgrade
+
+* Pipelines using `--provider checkmarx` stopped failing with an error and are now gated
+  on their Checkmarx findings. Expect real `FAIL` / `REVIEW` decisions where the job used
+  to crash.
+
+---
+
 ## v0.6.0 — 2026-12
 
 ### Changed
