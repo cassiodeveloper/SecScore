@@ -6,7 +6,11 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
-## Unreleased
+## v0.6.1 — 2026-12
+
+### Changed
+
+* Package version bumped to `0.6.1`.
 
 ### Fixed
 
