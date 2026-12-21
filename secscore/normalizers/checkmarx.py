@@ -1,6 +1,3 @@
-import json
-
-
 def normalize(data):
     """Convert a Checkmarx One ``/api/sast-results`` payload into SecScore findings.
 
@@ -44,24 +41,3 @@ def normalize(data):
         findings.append(finding)
 
     return findings
-
-
-def normalize_file(input_file, output_file):
-    """Debug helper: normalize a saved Checkmarx JSON file."""
-
-    with open(input_file, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    with open(output_file, "w", encoding="utf-8") as f:
-        json.dump({"findings": normalize(data)}, f, indent=2)
-
-
-if __name__ == "__main__":
-
-    import sys
-
-    if len(sys.argv) != 3:
-        print("Usage: checkmarx.py input.json output.json")
-        sys.exit(1)
-
-    normalize_file(sys.argv[1], sys.argv[2])
