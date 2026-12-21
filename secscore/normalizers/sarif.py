@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -133,7 +134,10 @@ def _parse_single(path: str) -> list:
             severity = map_severity(
                 level=result.get("level", ""),
                 props_severity=props.get("severity", ""),
-                security_severity=props.get("security-severity"),
+                # CodeQL e outros publicam o CVSS na regra, não no resultado.
+                security_severity=props.get(
+                    "security-severity", rule_props.get("security-severity")
+                ),
             )
 
             tags = _collect_tags(props, rule_props)
@@ -167,6 +171,14 @@ def _parse_single(path: str) -> list:
                 "fix_available": _detect_fix_available(result, props),
                 "is_new": True,
             }
+
+            if domain == "sca":
+                # SARIF não informa escopo de dependência. Sem informação
+                # explícita, assume runtime: o gate deve falhar fechado.
+                runtime = props.get("runtime", rule_props.get("runtime"))
+                finding["metadata"]["runtime"] = (
+                    runtime if isinstance(runtime, bool) else True
+                )
 
             confidence = _map_confidence(props)
             if confidence is not None:
@@ -220,10 +232,18 @@ def _infer_domain(tool_name: str, tags: List[str], explicit: Optional[str]) -> s
 
     lowered_tags = [t.lower() for t in tags]
 
+    # Tag inteira, nunca substring: "Escape" contém "sca" e
+    # "CWE-522: Insufficiently Protected Credentials" contém "credential".
     def _tags_match(keywords) -> bool:
-        return any(any(k in tag for k in keywords) for tag in lowered_tags)
+        return any(tag in keywords or tag.rstrip("s") in keywords for tag in lowered_tags)
 
-    if _tags_match(_SECRET_KEYWORDS):
+    has_secret_word = any(
+        word in ("secret", "secrets")
+        for tag in lowered_tags
+        if not tag.startswith(("cwe", "owasp"))
+        for word in re.split(r"[^a-z0-9]+", tag)
+    )
+    if has_secret_word or _tags_match(_SECRET_KEYWORDS):
         return "secret"
     if _tags_match(_IAC_KEYWORDS):
         return "iac"
