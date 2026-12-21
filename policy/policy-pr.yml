@@ -62,9 +62,9 @@ hard_fails:
 - id: "IAC_CRITICAL"
   when:
     domain: "iac"
-    severity_in: [ "critical" ]
+    severity_in: [ "critical", "high" ]
     is_new: true
-  reason: "New IaC cxritical finding"
+  reason: "New critical/high IaC finding"
 
 - id: "SECRET_LEAK"
   when:

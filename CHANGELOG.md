@@ -6,7 +6,16 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
-## Unreleased
+## v0.6.0 — 2026-12
+
+### Changed
+
+* Package version bumped to `0.6.0`.
+* **Gate behavior:** SARIF findings are now evaluated by the rules of their own domain.
+  The bundled policies now hard-fail high-severity IaC findings as well as critical ones.
+  Custom policies that only list `critical` in their IaC rule should add `high` to keep
+  blocking them, since they were previously gated as SAST.
+* The Snyk example workflow now runs SecScore when Snyk exits with `1` (findings present).
 
 ### Added
 
@@ -31,6 +40,12 @@ The format is based on semantic versioning and follows a simple chronological re
   saved a suppression from an unreleased build using a raw partial fingerprint,
   regenerate the report and review the finding before replacing the old policy
   entry. Full SARIF fingerprints and the existing derived fallback are unchanged.
+* Domain inference now matches whole tags instead of substrings, so tags such as
+  `CWE-150: ... Escape` or `csrf-token` no longer move a SAST finding to `sca` or `secret`.
+* SCA findings without dependency-scope data are treated as runtime, so critical/high
+  SCA findings from SARIF keep failing the default gate. Set `runtime: false` in the
+  result or rule properties to opt out.
+* `security-severity` is now also read from rule properties, where CodeQL publishes it.
 
 ---
 

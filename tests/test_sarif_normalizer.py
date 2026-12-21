@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,6 +54,20 @@ class DomainInferenceTests(unittest.TestCase):
     def test_explicit_domain_must_be_known(self):
         # Bogus explicit value falls through to tag/name inference.
         self.assertEqual(_infer_domain("gitleaks", [], "bogus"), "secret")
+
+
+    def test_tags_are_not_matched_by_substring(self):
+        for tag in (
+            "CWE-150: Improper Neutralization of Escape, Meta, or Control Sequences",
+            "CWE-522: Insufficiently Protected Credentials",
+            "csrf-token",
+        ):
+            with self.subTest(tag=tag):
+                self.assertEqual(_infer_domain("Semgrep OSS", [tag], None), "sast")
+
+    def test_compound_secret_and_plural_tags(self):
+        self.assertEqual(_infer_domain("unknown", ["hardcoded-secret"], None), "secret")
+        self.assertEqual(_infer_domain("unknown", ["credentials"], None), "secret")
 
 
 class SeverityMappingTests(unittest.TestCase):
@@ -157,6 +173,58 @@ class SarifEnrichmentTests(unittest.TestCase):
         a = _only(normalize_sarif(str(FIXTURES / "fail.sarif")))
         b = _only(normalize_sarif(str(FIXTURES / "fail.sarif")))
         self.assertEqual(a["fingerprint"], b["fingerprint"])
+
+
+class GateRegressionTests(unittest.TestCase):
+    """Findings that blocked in v0.5.0 must not pass because of enrichment."""
+
+    def _run(self, tool, rule_props=None, props=None, level="error"):
+        sarif = {
+            "version": "2.1.0",
+            "runs": [{
+                "tool": {"driver": {
+                    "name": tool,
+                    "rules": [{"id": "R1", "properties": rule_props or {}}],
+                }},
+                "results": [{
+                    "ruleId": "R1", "level": level, "message": {"text": "x"},
+                    "properties": props or {},
+                }],
+            }],
+        }
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            path = Path(tmp) / "scan.sarif"
+            path.write_text(json.dumps(sarif), encoding="utf-8")
+            findings = normalize_sarif(str(path))
+        policy = yaml.safe_load(POLICY_DEFAULT.read_text(encoding="utf-8"))
+        return _only(findings), run_engine(EngineInput(findings=findings, policy=policy))
+
+    def test_high_sca_without_runtime_metadata_still_fails(self):
+        for tool, tags in (("grype", []), ("Trivy", ["vulnerable-dependency"])):
+            with self.subTest(tool=tool):
+                finding, result = self._run(tool, {"tags": tags})
+                self.assertEqual(finding["domain"], "sca")
+                self.assertEqual(result.decision, "FAIL")
+
+    def test_high_iac_still_fails(self):
+        finding, result = self._run("checkov")
+        self.assertEqual((finding["domain"], finding["severity"]), ("iac", "high"))
+        self.assertEqual([hf.rule_id for hf in result.hard_fails], ["IAC_CRITICAL"])
+        self.assertEqual(result.decision, "FAIL")
+
+    def test_explicit_non_runtime_dependency_is_respected(self):
+        finding, result = self._run("grype", props={"runtime": False})
+        self.assertFalse(finding["metadata"]["runtime"])
+        self.assertEqual(result.hard_fails, [])
+
+    def test_escape_cwe_does_not_bypass_sast_gate(self):
+        tag = "CWE-150: Improper Neutralization of Escape, Meta, or Control Sequences"
+        _, result = self._run("Semgrep OSS", {"tags": [tag]})
+        self.assertEqual(result.decision, "FAIL")
+
+    def test_rule_level_security_severity_is_honored(self):
+        finding, _ = self._run("CodeQL", {"security-severity": "9.8"}, level="warning")
+        self.assertEqual(finding["severity"], "critical")
 
 
 class HardFailNowFiresTests(unittest.TestCase):
